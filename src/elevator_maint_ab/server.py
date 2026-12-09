@@ -20,6 +20,7 @@ from elevator_maint_ab.maint_layer_grid import MaintLayerGridService
 from elevator_maint_ab.maint_srm_check import MaintSrmCheckService
 from elevator_maint_ab.maint_uplift_cal import MaintUpliftCalService
 from elevator_maint_ab.rework_breaker import ReworkBreakerService
+from elevator_maint_ab.rework_stream_guard import ReworkStreamGuardService
 
 
 def resolve_project_root() -> Path:
@@ -54,6 +55,10 @@ class DispatchEngineRuntime:
             cache_registry=self.store.cache_registry,
         )
         self.uplift_cal = MaintUpliftCalService.from_policy_file(guard_policy)
+        self.stream_guard = ReworkStreamGuardService.from_policy_file(
+            guard_policy,
+            cache_registry=self.store.cache_registry,
+        )
         self.journal = LiftAbJournalService(self.store)
         self.exp_store = LiftExpStoreService(
             store=self.store,
@@ -94,12 +99,23 @@ class DispatchEngineRuntime:
             if snapshot is not None
             else self.store.cache_registry.active_hash
         )
+        experiment_id = payload.get("experiment_id") or "exp_skill_graph_v3"
         breaker_snap = self.breaker.get_snapshot(
-            experiment_id=payload.get("experiment_id") or "exp_skill_graph_v3",
+            experiment_id=experiment_id,
             config_hash=active_hash,
         )
         if breaker_snap.state == "OPEN" and forced_reason is None:
             forced_reason = "FORCED_CONTROL_ON_BREAKER"
+
+        # Scoped guard: only the active config_hash scopes are consulted, so
+        # stale-version evaluations can never force the new strategy to control.
+        equipment_class = str(payload.get("equipment_class") or "").strip()
+        if (
+            forced_reason is None
+            and equipment_class
+            and self.stream_guard.is_scope_open(experiment_id, active_hash, equipment_class)
+        ):
+            forced_reason = "FORCED_CONTROL_ON_SCOPED_BREAKER"
 
         verdict = self.layer_grid.arbitrate(
             routing=routing,
@@ -154,6 +170,17 @@ class DispatchEngineRuntime:
         receipt = self.exp_store.publish_flight(payload)
         return receipt.to_dict()
 
+    def ingest_stream_chunk(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """Ingest one out-of-order telemetry chunk into the scoped stream guard."""
+        return self.stream_guard.ingest_chunk(payload).to_dict()
+
+    def finalize_stream_batch(self, payload: dict[str, Any]) -> dict[str, Any]:
+        """Finalize a telemetry batch: scoped adjudication + idempotent vouchers."""
+        outcome = self.stream_guard.finalize_batch(payload)
+        for voucher in outcome.vouchers:
+            self.journal.record_scoped_voucher(voucher)
+        return outcome.to_dict()
+
     def rollback_experiment(self, payload: dict[str, Any]) -> dict[str, Any]:
         receipt = self.exp_store.rollback_flight(payload)
         return receipt.to_dict()
@@ -201,6 +228,8 @@ ROUTE_CATALOG: list[dict[str, str]] = [
     {"method": "GET", "path": "/routes", "description": "Available API endpoint catalog"},
     {"method": "POST", "path": "/api/lift/route", "description": "Deterministic dispatch request routing and arbitration"},
     {"method": "POST", "path": "/api/lift/guard/eval", "description": "Chi-square SRM, Welford variance, and rework breaker evaluation"},
+    {"method": "POST", "path": "/api/lift/guard/stream/chunk", "description": "Order-invariant chunked telemetry ingestion into scoped stream guard"},
+    {"method": "POST", "path": "/api/lift/guard/stream/finalize", "description": "Idempotent scoped batch adjudication and rollback voucher issuance"},
     {"method": "POST", "path": "/api/lift/exp/publish", "description": "Optimistic-locked experiment flight publish and cache propagation"},
     {"method": "POST", "path": "/api/lift/exp/rollback", "description": "Optimistic-locked experiment rollback and control failover"},
     {"method": "GET", "path": "/api/lift/journal", "description": "Config-hash-bound routing verdicts and rollback vouchers"},
@@ -314,6 +343,12 @@ def make_handler_class(runtime: DispatchEngineRuntime) -> type[BaseHTTPRequestHa
                     return
                 if parsed.path == "/api/lift/guard/eval":
                     self._send_json(HTTPStatus.OK, runtime.evaluate_guardrail(body))
+                    return
+                if parsed.path == "/api/lift/guard/stream/chunk":
+                    self._send_json(HTTPStatus.OK, runtime.ingest_stream_chunk(body))
+                    return
+                if parsed.path == "/api/lift/guard/stream/finalize":
+                    self._send_json(HTTPStatus.OK, runtime.finalize_stream_batch(body))
                     return
                 if parsed.path == "/api/lift/exp/publish":
                     self._send_json(HTTPStatus.OK, runtime.publish_experiment(body))

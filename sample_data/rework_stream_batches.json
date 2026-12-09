@@ -1,0 +1,39 @@
+{
+  "dataset_name": "rework_stream_batches_sample",
+  "batch_header": {
+    "batch_id": "BATCH-2026-12-06-7D",
+    "experiment_id": "exp_skill_graph_v3",
+    "control_arm": "control_nearest_cert",
+    "expected_ratios": {
+      "control_nearest_cert": 0.20,
+      "treatment_skill_graph": 0.45,
+      "treatment_sla_boost": 0.35
+    }
+  },
+  "chunk_count": 3,
+  "class_evidence_specs": [
+    {
+      "equipment_class": "traction_passenger",
+      "arm_outcomes": [
+        {"arm": "control_nearest_cert", "count": 20, "reworked": 1},
+        {"arm": "treatment_skill_graph", "count": 40, "reworked": 7},
+        {"arm": "treatment_sla_boost", "count": 30, "reworked": 1}
+      ]
+    },
+    {
+      "equipment_class": "machine_roomless_passenger",
+      "arm_outcomes": [
+        {"arm": "control_nearest_cert", "count": 20, "reworked": 1},
+        {"arm": "treatment_skill_graph", "count": 40, "reworked": 1},
+        {"arm": "treatment_sla_boost", "count": 30, "reworked": 1}
+      ]
+    },
+    {
+      "equipment_class": "hospital_bed_lift",
+      "arm_outcomes": [
+        {"arm": "control_nearest_cert", "count": 2, "reworked": 0},
+        {"arm": "treatment_skill_graph", "count": 3, "reworked": 1}
+      ]
+    }
+  ]
+}

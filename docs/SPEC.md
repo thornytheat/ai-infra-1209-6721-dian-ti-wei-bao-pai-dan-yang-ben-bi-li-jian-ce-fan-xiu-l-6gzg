@@ -46,3 +46,25 @@
 - `lift_exp_snapshots` 与 `lift_flight_windows` 在 `BEGIN IMMEDIATE` 事务中校验 `expected_version == current_version`；陈旧版本返回错误码 `STALE_VERSION_CONFLICT`（HTTP 409）。
 - 阶段依赖图经非递归迭代 Tarjan SCC 验证无环，存在环路时拒绝执行并返回 `CYCLIC_STAGE_DEPENDENCY`（HTTP 400）。
 - 每次发版或熔断回切生成新 `config_hash` 并调用 `ConfigCacheRegistry.propagate_hash` 同步淘汰 `maint_layer_grid`、`rework_breaker`、`lift_ab_journal` 三个下游缓存命名空间。
+
+## 5. 流式返修守卫 (`rework_stream_guard`) 契约
+
+### 5.1 观测与分块 (`ReworkObservation` / `StreamChunkEnvelope`)
+- 观测字段：`equipment_class`（非空）、`arm`（非空）、`reworked_7d: bool`、`latency_ms: float | null`、`observed_at: ISO-8601 | null`。
+- 分块字段：`batch_id`、`experiment_id`（均非空）、可选 `chunk_id`（缺省时按观测内容 SHA-256 派生 `chunk-auto-*`，内容相同的重试块自动去重）、可选 `config_hash`、可选 `control_arm`、可选 `expected_ratios`。
+- 同批内 `config_hash` / `control_arm` / `expected_ratios` 冲突分别返回 `CONFIG_HASH_MISMATCH_WITHIN_BATCH` / `CONTROL_ARM_MISMATCH_WITHIN_BATCH` / `EXPECTED_RATIOS_MISMATCH_WITHIN_BATCH`；已终局批次再入块返回 `BATCH_ALREADY_FINALIZED`（HTTP 400）。
+
+### 5.2 切分不变聚合
+- 每 `(experiment_id, batch_id, equipment_class)` 维护：各臂计数、各臂返修计数、微秒缩放整数延迟矩 `(n, Σx, Σx², min, max)` 与最大观测时刻；全部为整数加法/极值操作，满足交换律与结合律。
+- 方差由精确整数分子 `Σx²·n − (Σx)²` 单次浮点除法求得，无灾难性抵消；尖峰判定为极值 z 分数 `max(|min−μ|, |max−μ|)/σ ≥ z_threshold`（`n ≥ welford_min_samples` 且非零方差时生效）。
+- 终局评估是累加器的纯函数：任意切分、乱序、重试与整批一次性评估结论逐位一致；状态内存 O(梯种数 × 臂数)。
+
+### 5.3 版本隔离与作用域裁定
+- 终局哈希解析顺序：finalize 载荷 `config_hash` → 批次绑定哈希 → 注册表活跃哈希；与活跃哈希不一致的批次整体检疫，裁定码 `STALE_CONFIG_BATCH_QUARANTINED`，不改活态作用域、不签发凭证。
+- 熔断作用域键 `(experiment_id, config_hash, equipment_class)`，状态机 `CLOSED → OPEN`；派单仅查询活跃哈希作用域，命中 OPEN 时以 `FORCED_CONTROL_ON_SCOPED_BREAKER` 强制该梯种回对照臂。
+- 梯种裁定码：`ADJUDICATED_ROLLBACK_SCOPE`（证据充分且越限，签发凭证）、`ADJUDICATED_HOLD_HEALTHY`（证据充分未越限）、`ADJUDICATED_HOLD_INSUFFICIENT_EVIDENCE`（样本量 < `min_class_samples`，系统裁定留组观察）、`ALREADY_OPEN_NO_DUPLICATE_VOUCHER`（作用域已 OPEN，不重复签发）。
+
+### 5.4 幂等凭证 (`ScopedRollbackVoucher`)
+- 签名材料：`batch_id / experiment_id / config_hash / equipment_class / fallback_control_arm / trigger_codes / 双侧返修率 / chi_square_stat / total_observations / evidence_window_end`，不含墙钟；`voucher_id = RBV-SCOPED-<sha256[:12]>` 内容寻址，重试与重切分收敛同一 id。
+- `(experiment_id, batch_id)` 终局台账幂等：重放返回 `idempotent_replay=true` 且 `vouchers=[]`；台账容量 `max_retained_batches`（默认 4096）FIFO 淘汰，作用域 OPEN 无操作保证台账淘汰后仍不重复签发。
+- 凭证经 `lift_ab_journal` 以 `SCOPED_ROLLBACK_VOUCHER` 类型按 `voucher_id` 幂等归档，并计入摘要 `voucher_count`。

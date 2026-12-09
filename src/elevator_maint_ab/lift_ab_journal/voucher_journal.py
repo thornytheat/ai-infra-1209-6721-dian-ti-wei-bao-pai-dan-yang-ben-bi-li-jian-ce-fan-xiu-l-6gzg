@@ -101,7 +101,7 @@ def summarize_journal_records(
         kind = row.get("entry_kind")
         if kind == "DISPATCH_VERDICT":
             verdicts += 1
-        elif kind == "ROLLBACK_VOUCHER":
+        elif kind in {"ROLLBACK_VOUCHER", "SCOPED_ROLLBACK_VOUCHER"}:
             vouchers += 1
         elif kind == "CONFIG_PUBLISH":
             publishes += 1

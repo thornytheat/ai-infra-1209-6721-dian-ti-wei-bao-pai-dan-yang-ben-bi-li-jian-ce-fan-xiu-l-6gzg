@@ -8,6 +8,7 @@ from typing import Any
 from elevator_maint_ab.core import LiftWalStore
 from elevator_maint_ab.maint_layer_grid.contracts import LayerArbitrationVerdict
 from elevator_maint_ab.rework_breaker.contracts import RollbackVoucher
+from elevator_maint_ab.rework_stream_guard.contracts import ScopedRollbackVoucher
 
 from .contracts import JournalArchiveRecord, JournalExportResult, JournalSummarySnapshot
 from .voucher_journal import (
@@ -47,6 +48,38 @@ class LiftAbJournalService:
             target_namespaces=[CACHE_NAMESPACE],
         )
         return persist_rollback_voucher(self.store, voucher)
+
+    def record_scoped_voucher(self, voucher: ScopedRollbackVoucher) -> JournalArchiveRecord:
+        """Archive a scoped (equipment-class) rollback voucher; idempotent on voucher_id."""
+        self.store.cache_registry.propagate_hash(
+            self.store.cache_registry.active_hash,
+            reason="scoped_voucher_append",
+            target_namespaces=[CACHE_NAMESPACE],
+        )
+        payload = voucher.to_dict()
+        row = self.store.append_journal_entry(
+            entry_id=voucher.voucher_id,
+            entry_kind="SCOPED_ROLLBACK_VOUCHER",
+            request_id=voucher.batch_id,
+            experiment_id=voucher.experiment_id,
+            assigned_arm=voucher.fallback_control_arm,
+            config_hash=voucher.config_hash,
+            status="SCOPED_ROLLBACK",
+            reason_codes=list(voucher.trigger_codes),
+            payload=payload,
+        )
+        return JournalArchiveRecord(
+            entry_id=row["entry_id"],
+            entry_kind=row["entry_kind"],
+            request_id=row["request_id"],
+            experiment_id=row["experiment_id"],
+            assigned_arm=row["assigned_arm"],
+            config_hash=row["config_hash"],
+            status=row["status"],
+            reason_codes=tuple(row["reason_codes"]),
+            payload=payload,
+            created_at=row["created_at"],
+        )
 
     def record_publish_event(
         self,

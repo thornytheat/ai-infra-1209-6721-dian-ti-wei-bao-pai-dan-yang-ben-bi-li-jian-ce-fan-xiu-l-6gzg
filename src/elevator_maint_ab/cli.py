@@ -86,6 +86,85 @@ def run_degraded_scenario(runtime: DispatchEngineRuntime) -> dict[str, Any]:
     }
 
 
+def _expand_stream_sample(sample: dict[str, Any]) -> list[dict[str, Any]]:
+    """Deterministically expand compact class evidence specs into observation dicts."""
+    events: list[dict[str, Any]] = []
+    seq = 0
+    for spec in sample["class_evidence_specs"]:
+        equipment_class = spec["equipment_class"]
+        for outcome in spec["arm_outcomes"]:
+            for idx in range(int(outcome["count"])):
+                events.append(
+                    {
+                        "equipment_class": equipment_class,
+                        "arm": outcome["arm"],
+                        "reworked_7d": idx < int(outcome["reworked"]),
+                        "latency_ms": 140.0 + float(seq % 7),
+                        "observed_at": f"2026-12-0{(seq % 6) + 1}T08:{seq % 60:02d}:00Z",
+                    }
+                )
+                seq += 1
+    return events
+
+
+def run_stream_guard_scenario(runtime: DispatchEngineRuntime) -> dict[str, Any]:
+    """Run chunked out-of-order scoped guard ingest, idempotent finalize, and version switch."""
+    sample_dir = resolve_project_root() / "sample_data"
+    flights = json.loads((sample_dir / "experiment_flights.json").read_text(encoding="utf-8"))
+    requests = json.loads((sample_dir / "dispatch_requests.json").read_text(encoding="utf-8"))
+    stream_sample = json.loads((sample_dir / "rework_stream_batches.json").read_text(encoding="utf-8"))
+
+    f1 = dict(flights["flights"][0])
+    f1["expected_version"] = 0
+    pub1 = runtime.publish_experiment(f1)
+
+    header = dict(stream_sample["batch_header"])
+    events = _expand_stream_sample(stream_sample)
+    chunk_count = int(stream_sample.get("chunk_count", 3))
+    chunks: list[list[dict[str, Any]]] = [[] for _ in range(chunk_count)]
+    for idx, event in enumerate(events):
+        chunks[idx % chunk_count].append(event)
+
+    # Out-of-order ingestion with one duplicated chunk (retry).
+    ingest_order = [chunk_count - 1, chunk_count - 1] + list(range(chunk_count - 1))
+    ingest_receipts = []
+    for chunk_idx in ingest_order:
+        payload = dict(header)
+        payload["chunk_id"] = f"chunk-{chunk_idx:03d}"
+        payload["observations"] = chunks[chunk_idx]
+        ingest_receipts.append(runtime.ingest_stream_chunk(payload))
+
+    finalize_payload = {"batch_id": header["batch_id"], "experiment_id": header["experiment_id"]}
+    first_outcome = runtime.finalize_stream_batch(finalize_payload)
+    retry_outcome = runtime.finalize_stream_batch(finalize_payload)
+
+    scoped_forced = runtime.route_dispatch_request(requests["normal_requests"][0])
+    healthy_class_route = runtime.route_dispatch_request(requests["normal_requests"][2])
+
+    # Concurrent-style version switch: publish v2, old batch must not affect new dispatch.
+    f2 = dict(flights["flights"][1])
+    f2["expected_version"] = pub1["version"]
+    pub2 = runtime.publish_experiment(f2)
+    switched_request = dict(requests["normal_requests"][0])
+    switched_request["request_id"] = "REQ-SH-9001B"
+    switched_request["timestamp"] = "2026-12-12T08:30:00+08:00"
+    after_switch_route = runtime.route_dispatch_request(switched_request)
+
+    journal_res = runtime.query_journal(limit=50)
+    return {
+        "scenario": "stream_guard_scoped_rollback",
+        "initial_publish": pub1,
+        "ingest_receipts": ingest_receipts,
+        "first_finalize": first_outcome,
+        "retry_finalize": retry_outcome,
+        "scoped_forced_route": scoped_forced,
+        "healthy_class_route": healthy_class_route,
+        "second_publish": pub2,
+        "after_switch_route": after_switch_route,
+        "journal_summary": journal_res["summary"],
+    }
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="elevator_maint_ab",
@@ -97,6 +176,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("demo", help="Run normal end-to-end sample dispatch routing workflow")
     sub.add_parser("degraded", help="Run degraded OOD, SRM, and rework circuit-breaker workflow")
+    sub.add_parser("streamdemo", help="Run chunked scoped stream-guard ingest and idempotent finalize workflow")
 
     p_route = sub.add_parser("route", help="Route a single dispatch request JSON")
     p_route.add_argument("--input", required=True, help="JSON file path or inline JSON object")
@@ -123,10 +203,10 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     db_path = args.db_path or (
         Path(tempfile.gettempdir()) / f"ema_cli_{args.command}.sqlite3"
-        if args.command in {"demo", "degraded"}
+        if args.command in {"demo", "degraded", "streamdemo"}
         else None
     )
-    if args.command in {"demo", "degraded"} and args.db_path is None and Path(db_path).exists():
+    if args.command in {"demo", "degraded", "streamdemo"} and args.db_path is None and Path(db_path).exists():
         Path(db_path).unlink()
 
     runtime = DispatchEngineRuntime(db_path=db_path, policy_dir=args.policy_dir)
@@ -135,6 +215,8 @@ def main(argv: list[str] | None = None) -> int:
             result = run_demo_scenario(runtime)
         elif args.command == "degraded":
             result = run_degraded_scenario(runtime)
+        elif args.command == "streamdemo":
+            result = run_stream_guard_scenario(runtime)
         elif args.command == "route":
             result = runtime.route_dispatch_request(_load_json_input(args.input))
         elif args.command == "guard":

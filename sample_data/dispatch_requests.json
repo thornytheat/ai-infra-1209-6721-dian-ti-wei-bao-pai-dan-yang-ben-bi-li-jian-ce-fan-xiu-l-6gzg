@@ -1,0 +1,83 @@
+{
+  "dataset_name": "dispatch_requests_sample",
+  "flight_window": {
+    "effective_start": "2026-12-01T00:00:00Z",
+    "effective_end": "2026-12-31T00:00:00Z"
+  },
+  "normal_requests": [
+    {
+      "request_id": "REQ-SH-9001",
+      "property_id": "PROP-PD-108",
+      "elevator_id": "ELEV-310115-0042",
+      "district": "pudong",
+      "equipment_class": "traction_passenger",
+      "cert_required": "T2_TRACTION",
+      "rated_speed_mps": 4.0,
+      "urgency": "ROUTINE_PM",
+      "timestamp": "2026-12-06T08:30:00+08:00",
+      "candidate_logits": [3.4, 2.1, 0.9, -0.4]
+    },
+    {
+      "request_id": "REQ-SH-9002",
+      "property_id": "PROP-XH-214",
+      "elevator_id": "ELEV-310104-0198",
+      "district": "xuhui",
+      "equipment_class": "machine_roomless_passenger",
+      "cert_required": "T1_ELECTRICAL",
+      "rated_speed_mps": 2.5,
+      "urgency": "MAJOR_FAULT",
+      "timestamp": "2026-12-06T00:30:00Z",
+      "candidate_logits": [4.2, 1.8, 0.2, -1.1]
+    },
+    {
+      "request_id": "REQ-SH-9003",
+      "property_id": "PROP-MH-309",
+      "elevator_id": "ELEV-310112-0077",
+      "district": "minhang",
+      "equipment_class": "hospital_bed_lift",
+      "cert_required": "T4_RESCUE",
+      "rated_speed_mps": 1.75,
+      "urgency": "EMERGENCY_TRAPPED",
+      "timestamp": "2026-12-06T09:15:00+08:00",
+      "candidate_logits": [5.1, 2.7, 0.5, -2.0]
+    }
+  ],
+  "degraded_requests": [
+    {
+      "request_id": "REQ-BAD-9101",
+      "property_id": "PROP-PD-108",
+      "elevator_id": "ESC-310115-9901",
+      "district": "pudong",
+      "equipment_class": "escalator_heavy_overhaul",
+      "cert_required": "T2_TRACTION",
+      "rated_speed_mps": 0.5,
+      "urgency": "ROUTINE_PM",
+      "timestamp": "2026-12-06T10:00:00Z",
+      "candidate_logits": [0.12, 0.11, 0.10, 0.09]
+    },
+    {
+      "request_id": "REQ-BAD-9102",
+      "property_id": "PROP-PD-109",
+      "elevator_id": "ELEV-310115-0888",
+      "district": "pudong",
+      "equipment_class": "traction_passenger",
+      "cert_required": "EXPIRED_CERT",
+      "rated_speed_mps": 2.0,
+      "urgency": "MAJOR_FAULT",
+      "timestamp": "2026-12-06T10:05:00Z",
+      "candidate_logits": [1.0, 0.9, 0.8, 0.7]
+    },
+    {
+      "request_id": "REQ-BAD-9103",
+      "property_id": "PROP-PD-110",
+      "elevator_id": "ELEV-310115-0999",
+      "district": "pudong",
+      "equipment_class": "traction_passenger",
+      "cert_required": "T2_TRACTION",
+      "rated_speed_mps": 2.5,
+      "urgency": "ROUTINE_PM",
+      "timestamp": "2026-12-31T00:00:00Z",
+      "candidate_logits": [500.0, 498.5, -450.0, -500.0]
+    }
+  ]
+}

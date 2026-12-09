@@ -1,0 +1,69 @@
+{
+  "dataset_name": "rework_telemetry_7d_sample",
+  "normal_window": {
+    "experiment_id": "exp_skill_graph_v3",
+    "expected_ratios": {
+      "control_nearest_cert": 0.20,
+      "treatment_skill_graph": 0.45,
+      "treatment_sla_boost": 0.35
+    },
+    "observed_counts": {
+      "control_nearest_cert": 202,
+      "treatment_skill_graph": 448,
+      "treatment_sla_boost": 350
+    },
+    "control_rework_rate_7d": 0.032,
+    "treatment_rework_rate_7d": 0.038,
+    "latency_ms_stream": [142.0, 145.5, 139.0, 148.2, 141.1, 144.0, 140.5, 146.3, 143.2, 141.8, 144.7, 142.9]
+  },
+  "degraded_scenarios": {
+    "rework_spike_and_srm": {
+      "experiment_id": "exp_skill_graph_v3",
+      "expected_ratios": {
+        "control_nearest_cert": 0.20,
+        "treatment_skill_graph": 0.45,
+        "treatment_sla_boost": 0.35
+      },
+      "observed_counts": {
+        "control_nearest_cert": 310,
+        "treatment_skill_graph": 340,
+        "treatment_sla_boost": 350
+      },
+      "control_rework_rate_7d": 0.031,
+      "treatment_rework_rate_7d": 0.094,
+      "latency_ms_stream": [
+        100000.01, 100000.02, 100000.015, 100000.018, 100000.012,
+        100000.022, 100000.019, 100000.011, 100000.016, 100000.021,
+        100008.50
+      ]
+    },
+    "zero_variance_stream": {
+      "experiment_id": "exp_zero_var_check",
+      "expected_ratios": {
+        "control_nearest_cert": 0.50,
+        "treatment_skill_graph": 0.50
+      },
+      "observed_counts": {
+        "control_nearest_cert": 120,
+        "treatment_skill_graph": 120
+      },
+      "control_rework_rate_7d": 0.025,
+      "treatment_rework_rate_7d": 0.025,
+      "latency_ms_stream": [42.0, 42.0, 42.0, 42.0, 42.0, 42.0, 42.0, 42.0, 42.0, 42.0]
+    },
+    "empty_traffic_bucket": {
+      "experiment_id": "exp_empty_villa",
+      "expected_ratios": {
+        "control_nearest_cert": 0.50,
+        "treatment_skill_graph": 0.50
+      },
+      "observed_counts": {
+        "control_nearest_cert": 0,
+        "treatment_skill_graph": 0
+      },
+      "control_rework_rate_7d": 0.0,
+      "treatment_rework_rate_7d": 0.0,
+      "latency_ms_stream": []
+    }
+  }
+}

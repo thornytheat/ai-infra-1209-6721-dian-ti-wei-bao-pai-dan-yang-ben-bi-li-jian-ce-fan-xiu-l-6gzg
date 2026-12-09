@@ -1,0 +1,65 @@
+{
+  "dataset_name": "experiment_flights_sample",
+  "flights": [
+    {
+      "flight_id": "FLT-2026-12A",
+      "layer_id": "layer_dispatch_recall",
+      "version": 1,
+      "effective_start": "2026-12-01T00:00:00Z",
+      "effective_end": "2026-12-15T00:00:00Z",
+      "control_arm": "control_nearest_cert",
+      "rules": [
+        {
+          "rule_id": "exp_skill_graph_v3",
+          "tier": "orthogonal_layer",
+          "arm": "treatment_skill_graph",
+          "weight": 0.45,
+          "target_districts": ["pudong", "xuhui", "minhang", "haidian"],
+          "require_emergency": false
+        },
+        {
+          "rule_id": "exp_sla_route_v2",
+          "tier": "orthogonal_layer",
+          "arm": "treatment_sla_boost",
+          "weight": 0.35,
+          "target_districts": ["pudong", "xuhui", "minhang", "haidian"],
+          "require_emergency": false
+        },
+        {
+          "rule_id": "ctrl_dispatch_baseline",
+          "tier": "control",
+          "arm": "control_nearest_cert",
+          "weight": 0.20,
+          "target_districts": ["pudong", "xuhui", "minhang", "haidian"],
+          "require_emergency": false
+        }
+      ]
+    },
+    {
+      "flight_id": "FLT-2026-12B-OVERLAP",
+      "layer_id": "layer_dispatch_recall",
+      "version": 2,
+      "effective_start": "2026-12-10T00:00:00Z",
+      "effective_end": "2026-12-25T00:00:00Z",
+      "control_arm": "control_nearest_cert",
+      "rules": [
+        {
+          "rule_id": "excl_pudong_priority",
+          "tier": "exclusive_zone",
+          "arm": "treatment_dual_senior_pair",
+          "weight": 0.70,
+          "target_districts": ["pudong"],
+          "require_emergency": false
+        },
+        {
+          "rule_id": "ctrl_dispatch_baseline",
+          "tier": "control",
+          "arm": "control_nearest_cert",
+          "weight": 0.30,
+          "target_districts": ["pudong"],
+          "require_emergency": false
+        }
+      ]
+    }
+  ]
+}

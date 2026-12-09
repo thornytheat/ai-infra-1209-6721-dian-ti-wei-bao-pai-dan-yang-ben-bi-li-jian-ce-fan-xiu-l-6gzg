@@ -1,0 +1,18 @@
+services:
+  elevator-maint-ab:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "19221:8000"
+    environment:
+      EMA_HOST: "0.0.0.0"
+      EMA_PORT: "8000"
+      EMA_DB_PATH: "/app/data/elevator_maint_ab.sqlite3"
+      EMA_POLICY_DIR: "/app/configs"
+    volumes:
+      - ema_ab_data:/app/data
+    restart: unless-stopped
+
+volumes:
+  ema_ab_data:
